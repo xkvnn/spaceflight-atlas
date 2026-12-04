@@ -1,0 +1,59 @@
+---
+import { catalog } from '../catalog.mjs'
+import { locales, siteName, ui, type Locale } from '../content'
+import '../styles.css'
+
+interface Props {
+  locale: Locale
+  slug?: keyof typeof catalog
+  page?: 'solar-system'
+  title: string
+  description: string
+}
+
+const { locale, slug, page, title, description } = Astro.props
+const words = ui[locale]
+const languages = { en: 'English', vi: 'Tiếng Việt' }
+const section = slug ?? page
+const route = (language: Locale) => `/${language}/${section ? `${section}/` : ''}`
+const skipTarget = slug ? 'trajectory' : page ?? 'missions'
+const skipLabel = slug ? words.skip : page ? words.skipBodies : words.skipMissions
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0b101b" />
+    <link rel="icon" href="/flightpath.svg" />
+    {locales.map((language) => <link rel="alternate" hreflang={language} href={route(language)} />)}
+    <title>{title}</title>
+  </head>
+  <body>
+    <a class="skip" href={`#${skipTarget}`}>{skipLabel}</a>
+    <header class="site-header">
+      <div class="wrap header-layout">
+        <a class="brand" href={`/${locale}/`}>
+          <svg aria-hidden="true" width="30" height="30" viewBox="0 0 36 36"><circle cx="18" cy="18" r="5" fill="currentColor"/><ellipse cx="18" cy="18" rx="16" ry="8" transform="rotate(-36 18 18)" fill="none" stroke="currentColor" stroke-width="1.35"/><circle cx="29" cy="9" r="2.5" fill="currentColor"/></svg>
+          {siteName}
+        </a>
+        <nav class="header-nav" aria-label={slug ? words.missions : words.navigation}>
+          {slug ? Object.entries(catalog).map(([id, entry]) => <a href={`/${locale}/${id}/`} aria-current={id === slug ? 'page' : undefined}>{entry.name}</a>) : <>
+            <a href={`/${locale}/`} aria-current={!page ? 'page' : undefined}>{words.missions}</a>
+            <a href={`/${locale}/solar-system/`} aria-current={page ? 'page' : undefined}>{words.bodiesTitle}</a>
+          </>}
+        </nav>
+        <nav class="lang-nav" aria-label={words.language}>
+          {locales.map((language) => (
+            <a data-lang href={route(language)} hreflang={language} lang={language} aria-label={languages[language]} aria-current={locale === language ? 'page' : undefined}>
+              {language.toUpperCase()}
+            </a>
+          ))}
+        </nav>
+      </div>
+    </header>
+    <slot />
+  </body>
+</html>

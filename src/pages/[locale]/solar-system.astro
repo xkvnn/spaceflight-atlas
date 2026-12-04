@@ -1,0 +1,85 @@
+---
+import { bodyPortrait, portraitViewBox } from '../../body-portraits'
+import { bodyDescriptions, bodyGroupLabels, locales, siteName, ui, type Locale } from '../../content'
+import SiteLayout from '../../layouts/SiteLayout.astro'
+
+export function getStaticPaths() {
+  return locales.map((locale) => ({ params: { locale }, props: { locale } }))
+}
+
+const { locale } = Astro.props as { locale: Locale }
+const words = ui[locale]
+const groups = [
+  { name: 'star', members: ['sun'] },
+  { name: 'rocky-planets', members: ['mercury', 'venus', 'earth', 'mars'] },
+  { name: 'gas-giants', members: ['jupiter', 'saturn'] },
+  { name: 'ice-giants', members: ['uranus', 'neptune'] },
+  { name: 'kuiper-belt', members: ['pluto', 'arrokoth'] },
+  { name: 'natural-satellites', members: ['moon'] },
+] as const
+---
+
+<SiteLayout {locale} page="solar-system" title={`${words.bodiesTitle} | ${siteName}`} description={words.bodiesDescription}>
+  <main class="wrap" id="solar-system" aria-labelledby="body-atlas-title" tabindex="-1">
+    <div class="intro"><h1 id="body-atlas-title">{words.bodiesTitle}</h1></div>
+    <div class="body-atlas">
+      {groups.map(({ name, members }) => (
+        <section class:list={['body-group', { wide: name === 'star' || name === 'rocky-planets' }]} aria-labelledby={name}>
+          <h2 id={name}>{bodyGroupLabels[locale][name]}</h2>
+          <ul role="list">
+            {members.map((id) => (
+              <li class:list={{ 'portrait-row': members.length === 1 }}>
+                <svg viewBox={portraitViewBox} aria-hidden="true" set:html={bodyPortrait(id)} />
+                <div>{words[id]}<small>{bodyDescriptions[locale][id]}</small></div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </main>
+</SiteLayout>
+
+<style>
+  .body-atlas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    max-width: 64rem;
+    margin: 0 0 40px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--line);
+  }
+  .body-group { padding: .875rem clamp(.75rem, 2.6vw, 1.25rem) 1rem; background: #142136; }
+  .body-group.wide { grid-column: 1 / -1; }
+  .body-group h2 { margin-bottom: .5rem; font-size: 1rem; font-weight: 650; }
+  .body-group ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    text-align: center;
+  }
+  .wide ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .body-group li { padding: 0 .25rem; }
+  .body-group svg { display: block; width: min(100%, 172px); margin: 0 auto; }
+  .body-group small { display: block; color: var(--muted); }
+  .portrait-row {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    text-align: left;
+  }
+  .portrait-row svg { flex: 0 0 110px; width: 110px; margin: 0; }
+  .wide .portrait-row svg { flex-basis: clamp(110px, 30vw, 172px); }
+
+  @media (max-width: 600px) {
+    .body-atlas { grid-template-columns: minmax(0, 1fr); }
+    .wide ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

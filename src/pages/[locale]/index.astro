@@ -1,0 +1,104 @@
+---
+import { catalog } from '../../catalog.mjs'
+import { content, locales, siteName, ui, type Locale } from '../../content'
+import SiteLayout from '../../layouts/SiteLayout.astro'
+
+export function getStaticPaths() {
+  return locales.map((locale) => ({ params: { locale }, props: { locale } }))
+}
+
+const { locale } = Astro.props as { locale: Locale }
+const words = ui[locale]
+const dateFormat = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
+  year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC',
+})
+const missions = Object.entries(catalog).map(([slug, mission]) => ({
+  slug,
+  name: mission.name,
+  organization: mission.organization,
+  launch: new Date(mission.milestones.find((event) => event.id === 'launch')!.time * 1000),
+  endedOn: mission.endedOn,
+  endText: mission.endedOn ? dateFormat.format(new Date(mission.endedOn)) : words.missionActive,
+})).sort((a, b) => b.launch.getTime() - a.launch.getTime())
+---
+
+<SiteLayout {locale} title={`${words.missions} | ${siteName}`} description={words.homeDescription}>
+  <main class="wrap" id="missions" tabindex="-1">
+    <div class="intro"><h1 id="missions-title">{words.missions}</h1></div>
+    <table class="mission-table" aria-labelledby="missions-title">
+      <thead>
+        <tr>
+          <th scope="col">{words.mission}</th>
+          <th class="organization-column" scope="col">{words.organization}</th>
+          <th scope="col" aria-sort="descending">
+            <span class="launch-heading">{words.launchDate}</span>
+            <span class="compact-dates">{words.missionDates}</span>
+          </th>
+          <th class="end-column" scope="col">{words.missionEnd}</th>
+          <th scope="col">{words.missionDescription}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {missions.map(({ slug, name, organization, launch, endedOn, endText }) => (
+          <tr>
+            <th scope="row">
+              <a href={`/${locale}/${slug}/`}>{name}</a>
+              <span class="mission-organization"><span class="screen-reader-only">{words.organization}{' '}</span>{organization}</span>
+            </th>
+            <td class="organization-column">{organization}</td>
+            <td>
+              <div class="compact-dates date-label">{words.launchDate}</div>
+              <time datetime={launch.toISOString().slice(0, 10)}>{dateFormat.format(launch)}</time>
+              <div class="compact-dates compact-end">
+                <div class="date-label">{words.missionEnd}</div>
+                {endedOn ? <time datetime={endedOn}>{endText}</time> : endText}
+              </div>
+            </td>
+            <td class="end-column">{endedOn ? <time datetime={endedOn}>{endText}</time> : endText}</td>
+            <td>{content[locale][slug].subtitle}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </main>
+</SiteLayout>
+
+<style>
+  .mission-table {
+    width: 100%;
+    max-width: 64rem;
+    margin-bottom: 40px;
+    border-collapse: collapse;
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--blue);
+    background: var(--panel);
+    font-size: clamp(.875rem, 1.6vw, 1rem);
+    line-height: 1.45;
+  }
+
+  th, td {
+    padding: .85rem clamp(.45rem, 1.8vw, 1.5rem);
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  thead th, td { color: var(--muted); }
+  th { font-weight: 650; }
+  th:first-child { width: 21%; min-width: 5.125rem; }
+  th.organization-column { width: 14%; }
+  th[aria-sort], th.end-column { width: 15%; }
+  time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mission-table a { display: inline-block; min-height: 24px; color: var(--blue); text-underline-offset: .18em; }
+  .mission-table a:hover { color: var(--accent); }
+  .mission-organization { display: none; color: var(--muted); font-size: .85em; font-weight: 400; }
+  .compact-dates { display: none; }
+  .date-label { color: var(--text); font-size: .85em; font-weight: 650; }
+  .compact-end { margin-top: .5rem; }
+
+  @media (max-width: 600px) {
+    .organization-column, .end-column, .launch-heading { display: none; }
+    .mission-organization, .compact-dates { display: block; }
+    th[aria-sort] { width: 19%; }
+  }
+</style>

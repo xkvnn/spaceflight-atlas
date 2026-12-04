@@ -1,0 +1,141 @@
+---
+import { catalog } from '../../catalog.mjs'
+import { content, locales, siteName, ui, type Locale } from '../../content'
+import SiteLayout from '../../layouts/SiteLayout.astro'
+import { missionElapsed } from '../../mission-elapsed'
+
+export function getStaticPaths() {
+  return locales.flatMap((locale) => Object.keys(catalog).map((slug) => ({
+    params: { locale, mission: slug }, props: { locale, slug },
+  })))
+}
+
+const { locale, slug } = Astro.props as { locale: Locale; slug: keyof typeof catalog }
+const mission = catalog[slug]
+const copy = content[locale][slug]
+const words = ui[locale]
+const language = locale === 'vi' ? 'vi-VN' : 'en-GB'
+const dateFormat = new Intl.DateTimeFormat(language, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+const [yearFormat, monthFormat, dayFormat] = ['year', 'month', 'day'].map((unit) => new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'long' }))
+const launchTime = mission.milestones.find((event) => event.id === 'launch')!.time
+const settings = { locale, slug, words, mission, events: Object.fromEntries(Object.entries(copy.events).map(([id, event]) => [id, event.label])) }
+const initial = mission.milestones.find((event) => event.id === mission.initial)!
+const initialFlyby = 'initialView' in mission && mission.initialView === 'flyby'
+const sources = `https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%27${mission.code}%27&MAKE_EPHEM=%27NO%27`
+---
+
+<SiteLayout {locale} {slug} title={`${mission.name} | ${siteName}`} description={copy.subtitle}>
+    <main class="wrap">
+      <section class="intro" aria-labelledby="mission-title">
+        <h1 id="mission-title">{mission.name}</h1>
+        <p>{copy.subtitle}</p>
+      </section>
+
+      <div class="observatory" id="trajectory" tabindex="-1">
+        <section class="viewer" aria-labelledby="trajectory-title">
+          <header class="viewer-header">
+            <div>
+              <h2 id="trajectory-title">{words.journey}</h2>
+              <p id="center-label">{initialFlyby ? `${words.centered} · ${words[initial.body]}` : words.sunCenter}</p>
+            </div>
+            <div class="views" role="group" aria-label={words.current}>
+              <button type="button" data-view="overview" aria-pressed={!initialFlyby} disabled>{words.overview}</button>
+              {'tilted' in mission && mission.tilted && <button type="button" data-view="tilted" aria-pressed="false" disabled>{words.tilted}</button>}
+              <button type="button" data-view="flyby" aria-pressed={initialFlyby} disabled>{words.flyby}</button>
+            </div>
+          </header>
+
+          <figure class="chart">
+            <div id="chart-host">
+              <p id="loading" role="status">{words.loading}</p>
+              <svg id="trajectory-map" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+                <g id="map-static"></g><g id="map-dynamic"></g>
+              </svg>
+            </div>
+            <figcaption class="chart-caption">
+              <span id="chart-caption">{initialFlyby ? words.closeNote : words.mapNote}</span>
+              <label class="speed-toggle"><input id="show-speed" type="checkbox" checked disabled /> <span>{words.showSpeed}</span></label>
+            </figcaption>
+          </figure>
+          <output id="speed-reading" class="screen-reader-only" for="scrub" aria-live="off" hidden></output>
+
+          <div class="timeline" role="group" aria-label={words.timeline}>
+            <button id="play" class="play" type="button" disabled aria-label={words.play} title={words.play}>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" fill="currentColor"/><path class="pause-icon" d="M9 5v14m6-14v14" fill="none" stroke="currentColor" stroke-width="2.8"/></svg>
+            </button>
+            <div class="scrubber">
+              <div class="readout"><output id="clock" for="scrub" aria-live="off">{dateFormat.format(initial.time * 1000)}</output><span>{words.utc}</span></div>
+              <input id="scrub" type="range" min="0" max="10000" value="0" disabled aria-label={words.time} />
+              <div id="timeline-markers" role="group" aria-label={words.events} hidden>
+                {mission.milestones.map((event) => {
+                  const detail = copy.events[event.id]
+                  const date = detail.date ?? dateFormat.format(event.time * 1000)
+                  const progress = (event.time - mission.start) / (mission.end - mission.start)
+                  return <div class="timeline-marker" style={`--position: ${progress * 100}%`}>
+                    <button type="button" data-event={event.id} aria-label={`${detail.label}, ${date}`} disabled></button>
+                  </div>
+                })}
+              </div>
+              <div class="range-labels"><span id="range-start">{dateFormat.format(mission.start * 1000)}</span><span id="range-end">{dateFormat.format(mission.end * 1000)}</span></div>
+            </div>
+            <p id="timeline-hint" aria-hidden="true" hidden></p>
+          </div>
+        </section>
+
+        <aside class="story">
+          <div class="chapters">
+            <h2>{words.events}</h2>
+            <ol>
+              {mission.milestones.map((event) => {
+                const detail = copy.events[event.id]
+                const planned = 'planned' in event && event.planned
+                const { years, months, days } = missionElapsed(launchTime, event.time)
+                const duration = [years && yearFormat.format(years), months && monthFormat.format(months), days && dayFormat.format(days)].filter(Boolean).join(' ') || dayFormat.format(0)
+                return <li>
+                  <button type="button" data-event={event.id} aria-current={event.id === mission.initial ? 'step' : undefined} disabled>
+                    <span>{detail.label}</span>
+                    <span class="chapter-time">
+                      <time datetime={new Date(event.time * 1000).toISOString()}>{detail.date ?? dateFormat.format(event.time * 1000)}</time>
+                      <span>{planned && <span aria-hidden="true">≈ </span>}{duration}<span class="screen-reader-only"> {planned ? words.estimatedSinceLaunch : words.sinceLaunch}</span></span>
+                    </span>
+                  </button>
+                </li>
+              })}
+            </ol>
+          </div>
+
+          <div class="stories" aria-live="polite">
+            {mission.milestones.map((event) => {
+              const detail = copy.events[event.id]
+              const approximate = 'approximateUntil' in mission && event.time < mission.approximateUntil
+              const predicted = 'forecast' in mission && event.time >= mission.forecast
+              const planned = 'planned' in event && event.planned
+              return <article data-story={event.id} hidden={event.id !== mission.initial}>
+                <div class="event-state"><span class:list={['state', planned && 'planned']}>{planned ? words.planned : words.completed}</span>{detail.metric && <span>{detail.metric}</span>}</div>
+                <h3>{detail.title}</h3>
+                <p>{detail.text}</p>
+                <div class="speed" data-speed={event.id} hidden></div>
+                {(approximate || (predicted && !planned)) && <p class="story-note">{approximate ? words.approxNote : words.predictedNote}</p>}
+                <div class="story-actions">
+                  {event.hours > 0 && <button type="button" data-open-flyby={event.id} disabled>{words.detail}</button>}
+                  <a href={detail.url ?? copy.url}>{words.source}</a>
+                </div>
+              </article>
+            })}
+          </div>
+        </aside>
+      </div>
+
+      <footer class="sources">
+        <details>
+          <summary>{words.expand}</summary>
+          <p>{words.dataNote}</p>
+          <p>{words.speedNote}</p>
+          <p><a href={sources}>JPL Horizons</a> <a href={copy.url}>NASA Science</a></p>
+        </details>
+      </footer>
+    </main>
+
+    <script type="application/json" id="settings" set:html={JSON.stringify(settings).replaceAll('<', '\\u003c')} is:inline></script>
+    <script>import '../../viewer'</script>
+</SiteLayout>
